@@ -1,0 +1,125 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Segmentation des zones{% endblock %}
+{% block fil %}Non supervisé{% endblock %}
+{% block h1 %}Segmentation des zones : 5 profils de quartiers{% endblock %}
+{% block contenu %}
+<div class="lecture mb-3">
+  <p><strong>Objectif :</strong> regrouper les zones de New York qui se ressemblent, sans étiquette préalable. J'ai décrit chaque zone
+    par son profil (part des taxis, volume, répartition dans la journée, part de nuit, aéroport, CBD…), standardisé ces variables,
+    réduit la dimension avec une ACP, puis appliqué <strong>K-Means</strong> (5 segments) et <strong>DBSCAN</strong> pour comparer.</p>
+  <p class="mb-0">J'ai ensuite nommé chaque segment à partir de ses variables dominantes. Le segment explique à lui seul
+    <strong>81 % de la variance</strong> de la part des taxis, presque autant que les zones elles-mêmes (88,8 %).</p>
+</div>
+
+<div class="row g-3 mb-3">
+  {% for s in profil.segments %}
+  <div class="col-md-6 col-xl">
+    <div class="kpi {% if forloop.first %}accent{% endif %}">
+      <div class="libelle fw-semibold">{{ s.segment }}</div>
+      <div class="valeur">{{ s.part_taxi }} %</div>
+      <div class="libelle">de taxis · {{ s.zones }} zones · {{ s.part_courses }} % des courses</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Profil des segments</h2>
+      <p class="sous">Calculé sur toutes les courses du dataset</p>
+      <div class="table-responsive">
+        <table class="table table-sm table-fine mb-0">
+          <thead><tr><th>Segment</th><th>Zones</th><th>Part taxi</th><th>Courses / ligne</th><th>Part des courses</th><th>Courses de nuit</th><th>Zones CBD</th><th>Arrond. principal</th></tr></thead>
+          <tbody>
+            {% for s in profil.segments %}
+            <tr><td class="fw-semibold">{{ s.segment }}</td><td>{{ s.zones }}</td><td>{{ s.part_taxi }} %</td><td>{{ s.courses_moy }}</td>
+              <td>{{ s.part_courses }} %</td><td>{{ s.part_nuit }} %</td><td>{{ s.part_cbd }} %</td><td>{{ s.arrondissement }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Part des taxis par segment</h2>
+      <p class="sous">Du segment « tout taxi » au segment « tout VTC »</p>
+      <div class="graph"><canvas id="g-seg"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="carte mb-3">
+  <h2>Part des taxis heure par heure dans chaque segment</h2>
+  <p class="sous">Chaque segment a sa propre « signature » horaire</p>
+  <div class="graph haut"><canvas id="g-heure"></canvas></div>
+</div>
+
+{% if scores or acp %}
+<div class="row g-3 mb-3">
+  {% for s in scores %}
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Choix du nombre de segments – {{ s.titre }}</h2>
+      <p class="sous">Scores calculés dans le notebook K-Means pour chaque valeur de {{ s.nom_x }}</p>
+      <div class="graph"><canvas id="g-k-{{ forloop.counter }}"></canvas></div>
+    </div>
+  </div>
+  {% endfor %}
+  {% if acp %}
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Projection ACP des zones</h2>
+      <p class="sous">Chaque point est une zone, colorée selon son segment</p>
+      <div class="graph"><canvas id="g-acp"></canvas></div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="carte">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-2">
+    <div><h2 class="mb-0">Les zones et leur segment</h2><p class="sous mb-0">Filtre par segment, arrondissement ou texte</p></div>
+    <div class="d-flex gap-2">
+      <select id="f-seg" class="form-select form-select-sm"><option value="">Tous les segments</option>
+        {% for s in segments %}<option>{{ s }}</option>{% endfor %}</select>
+      <select id="f-arr" class="form-select form-select-sm"><option value="">Tous les arrondissements</option>
+        {% for a in arrondissements %}<option>{{ a }}</option>{% endfor %}</select>
+      <input id="f-txt" class="form-control form-control-sm" placeholder="Rechercher…">
+    </div>
+  </div>
+  <div class="table-scroll">
+    <table class="table table-sm table-hover table-fine mb-0" id="t-zones">
+      <thead><tr>{% for h in zones_entetes %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in zones %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{{ profil|json_script:"d-profil" }}
+{{ scores|json_script:"d-scores" }}
+{{ acp|json_script:"d-acp" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  const p = donnees("d-profil");
+  barres("g-seg", p.segments.map(s => s.segment), [{ nom: "Part des taxis (%)", valeurs: p.segments.map(s => s.part_taxi) }],
+         { titreY: "% des courses" });
+  _graphs["g-seg"].data.datasets[0].backgroundColor = p.segments.map((s, i) => COULEURS[i]);
+  _graphs["g-seg"].update();
+
+  courbes("g-heure", [...Array(24).keys()].map(h => h + " h"),
+          Object.entries(p.courbes_heure).map(([nom, v]) => ({ nom, valeurs: v })), { titreY: "% de taxis", zero: true });
+
+  donnees("d-scores").forEach((s, i) => {
+    courbes(`g-k-${i + 1}`, s.x, s.series.map(x => ({ nom: x.nom, valeurs: x.valeurs })), { titreX: s.nom_x });
+  });
+  const acp = donnees("d-acp");
+  if (acp) nuage("g-acp", acp.points, { titreX: acp.axes[0], titreY: acp.axes[1], rayon: 4 });
+
+  const f = () => filtrerTableau("t-zones", [document.getElementById("f-seg").value,
+    document.getElementById("f-arr").value, document.getElementById("f-txt").value]);
+  ["f-seg", "f-arr", "f-txt"].forEach(id => document.getElementById(id).addEventListener("input", f));
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Accueil{% endblock %}
+{% block fil %}Vue d'ensemble{% endblock %}
+{% block h1 %}Part des taxis face aux VTC à New York{% endblock %}
+{% block contenu %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="kpi"><i class="bi bi-table"></i>
+    <div class="valeur chiffre">{{ resume.lignes|floatformat:"0g" }}</div><div class="libelle">lignes zone × heure</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi"><i class="bi bi-geo-alt"></i>
+    <div class="valeur chiffre">{{ resume.zones }}</div><div class="libelle">zones TLC analysées</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi"><i class="bi bi-signpost-split"></i>
+    <div class="valeur chiffre">{{ resume.courses|floatformat:"0g" }}</div><div class="libelle">courses (taxis + VTC)</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi accent"><i class="bi bi-taxi-front"></i>
+    <div class="valeur chiffre">{{ resume.part_taxi_ponderee }} %</div><div class="libelle">des courses faites par les taxis</div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="carte">
+      <h2>La question du projet</h2>
+      <p class="sous">Objectif 6 – segmentation des zones et prédiction de la part des taxis</p>
+      <p>À New York, les taxis (Yellow, Green) sont en concurrence avec les VTC (Uber, Lyft, FHV). J'ai construit un entrepôt de données
+        à partir des fichiers TLC, puis deux analyses :</p>
+      <ul>
+        <li><strong>Non supervisé :</strong> regrouper les zones en <strong>5 segments</strong> selon leur profil (K-Means, DBSCAN).</li>
+        <li><strong>Supervisé :</strong> prédire, pour une zone et un moment donnés, la <strong>part des courses faites par les taxis</strong>
+          (KNN, arbre de décision, SVR, XGBoost).</li>
+      </ul>
+      <p class="mb-0 text-secondary small">Période : {{ resume.debut }} → {{ resume.fin }} · mois disponibles : {{ resume.mois|join:", " }} ·
+        apprentissage {{ resume.lignes_apprentissage|floatformat:"0g" }} lignes · test (mars 2025) {{ resume.lignes_test|floatformat:"0g" }} lignes.</p>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="carte">
+      <h2>Erreur des modèles (MAE, points de %)</h2>
+      <p class="sous">Plus la barre est basse, meilleur est le modèle</p>
+      <div class="graph"><canvas id="g-mae"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-4"><div class="kpi"><i class="bi bi-search"></i>
+    <div class="valeur">{{ hasard }} %</div>
+    <div class="libelle">de l'erreur au niveau horaire vient du hasard des petits volumes (preuve du notebook 13)</div></div></div>
+  <div class="col-md-4"><div class="kpi"><i class="bi bi-arrow-down-circle"></i>
+    <div class="valeur">{{ tranche.heure.modele }} → {{ tranche.tranche.modele }}</div>
+    <div class="libelle">MAE après agrégation par tranche horaire (−32 %)</div></div></div>
+  <div class="col-md-4"><div class="kpi accent"><i class="bi bi-graph-up-arrow"></i>
+    <div class="valeur">R² = {{ tranche.tranche.r2 }}</div>
+    <div class="libelle">modèle final : XGBoost binomial par tranche horaire</div></div></div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-12">
+    <div class="carte">
+      <h2>Parcours du tableau de bord</h2>
+      <div class="row g-3 mt-1 small">
+        <div class="col-md-3"><a class="text-decoration-none" href="{% url 'donnees_brutes' %}"><strong>1. Comprendre les données</strong></a><br>Fichiers bruts, analyses univariée et bivariée, variables construites.</div>
+        <div class="col-md-3"><a class="text-decoration-none" href="{% url 'non_supervise' %}"><strong>2. Segmenter les zones</strong></a><br>5 profils de zones, du « tout taxi » au « tout VTC ».</div>
+        <div class="col-md-3"><a class="text-decoration-none" href="{% url 'modeles' %}"><strong>3. Prédire et comparer</strong></a><br>4 modèles, puis l'analyse avancée qui explique leur limite.</div>
+        <div class="col-md-3"><a class="text-decoration-none" href="{% url 'prediction' %}"><strong>4. Tester une prédiction</strong></a><br>Choisir une zone, une date et une tranche horaire.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{{ comparaison|json_script:"d-comp" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  const c = donnees("d-comp");
+  barres("g-mae", c.noms, [{ nom: "MAE", valeurs: c.mae }],
+         { extra: { plugins: { legend: { display: false } } } });
+  _graphs["g-mae"].data.datasets[0].backgroundColor = c.noms.map((n, i) => i === 0 ? GRIS : (i === c.noms.length - 1 ? "#f5b301" : "#3b6cf6"));
+  _graphs["g-mae"].update();
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Prédiction{% endblock %}
+{% block fil %}Supervisé{% endblock %}
+{% block h1 %}Prédire la part des taxis{% endblock %}
+{% block contenu %}
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="carte">
+      <h2>Paramètres</h2>
+      <p class="sous">Modèle final : XGBoost binomial pondéré, au niveau zone × tranche horaire</p>
+      {% if not modele_pret %}
+        <div class="alert alert-warning small">Le modèle n'est pas encore entraîné. Dans un terminal, exécute :<br>
+          <code>python manage.py entrainer_modele</code></div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% for f in form %}
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="{{ f.id_for_label }}">{{ f.label }}</label>
+            {{ f }}
+            {% for e in f.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          </div>
+        {% endfor %}
+        <p class="small text-secondary">Dates disponibles : du {{ choix.date_min }} au {{ choix.date_max }} (le modèle a besoin des 7 jours
+          précédents). Les dates de mars 2025 sont le jeu de test : le modèle ne les a jamais vues.</p>
+        <button class="btn btn-dark w-100" type="submit" {% if not modele_pret %}disabled{% endif %}>
+          <i class="bi bi-magic"></i> Prédire</button>
+      </form>
+      {% if metriques %}
+        <hr>
+        <p class="small mb-1"><strong>Modèle chargé :</strong> {{ moteur }}</p>
+        <p class="small text-secondary mb-0">Sur le test : MAE {{ metriques.MAE }} points · erreur par course {{ metriques.MAE_ponderee }} · R² {{ metriques.R2 }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    {% if resultat.erreur %}
+      <div class="alert alert-warning">{{ resultat.erreur }}</div>
+    {% elif resultat %}
+      <div class="row g-3 mb-3">
+        <div class="col-md-4"><div class="kpi accent"><div class="libelle">Part des taxis prédite</div>
+          <div class="valeur">{{ resultat.prediction }} %</div><div class="libelle">secteur dominant : <strong>{{ resultat.secteur }}</strong></div></div></div>
+        <div class="col-md-4"><div class="kpi"><div class="libelle">Part réelle observée</div>
+          <div class="valeur">{{ resultat.reel }} %</div><div class="libelle">sur {{ resultat.courses }} courses · écart {{ resultat.erreur }} pts</div></div></div>
+        <div class="col-md-4"><div class="kpi"><div class="libelle">Référence (semaine précédente)</div>
+          <div class="valeur">{{ resultat.naive }} %</div><div class="libelle">moyenne 7 jours : {{ resultat.moy_7j }} %</div></div></div>
+      </div>
+      <div class="carte mb-3">
+        <h2>Zone {{ resultat.zone }} · {{ resultat.arrondissement }} · {{ resultat.segment }}</h2>
+        <p class="sous">{{ resultat.tranche }} du {{ resultat.date }} · jeu {{ resultat.jeu }}</p>
+        <div class="progress mb-1" style="height: 28px;">
+          <div class="progress-bar bg-warning text-dark fw-semibold" style="width: {{ resultat.prediction|stringformat:'s' }}%">Taxi {{ resultat.prediction }} %</div>
+          <div class="progress-bar bg-dark" style="width: {{ resultat.part_vtc|stringformat:'s' }}%"></div>
+        </div>
+        <p class="small text-secondary mb-0">Le reste correspond aux VTC (Uber, Lyft, FHV). Marge d'erreur moyenne du modèle : environ 6 points.</p>
+      </div>
+      {% if resultat.historique.dates %}
+      <div class="carte">
+        <h2>Historique de cette zone pour la même tranche</h2>
+        <p class="sous">14 jours précédents (part réelle des taxis) et prédiction pour le jour choisi</p>
+        <div class="graph"><canvas id="g-hist"></canvas></div>
+      </div>
+      {{ resultat|json_script:"d-res" }}
+      {% endif %}
+    {% else %}
+      <div class="carte">
+        <h2>Comment ça marche ?</h2>
+        <p>Je choisis une zone, une date et une tranche horaire. Le modèle lit l'historique de la zone (part de la veille, de la semaine
+          précédente, moyenne sur 7 jours, volumes passés) et le contexte (jour, jour férié, période du péage CBD, arrondissement, segment),
+          puis prédit la part des courses qui seront faites par les taxis.</p>
+        <p class="mb-0 text-secondary">J'affiche aussi la valeur réelle et la référence naïve, pour vérifier la prédiction.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if resultat.historique.dates %}
+<script>
+  const r = donnees("d-res");
+  graphique("g-hist", {
+    type: "line",
+    data: { labels: r.historique.dates.concat([r.date.slice(0, 5)]), datasets: [
+      { label: "Part réelle (%)", data: r.historique.parts.concat([r.reel]), borderColor: "#3b6cf6", backgroundColor: "#3b6cf6", tension: .25 },
+      { label: "Prédiction (%)", data: r.historique.parts.map(() => null).concat([r.prediction]), borderColor: "#f5b301",
+        backgroundColor: "#f5b301", pointRadius: 8, pointStyle: "rectRot" }] },
+    options: { scales: { y: { min: 0, max: 100, title: { display: true, text: "% de taxis" } } } },
+  });
+</script>
+{% endif %}
+{% endblock %}

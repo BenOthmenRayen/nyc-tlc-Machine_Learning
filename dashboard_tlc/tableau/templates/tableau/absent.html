@@ -1,0 +1,11 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Fichier introuvable{% endblock %}
+{% block h1 %}Fichier introuvable{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h2><i class="bi bi-exclamation-triangle text-warning"></i> Cette page a besoin d'un fichier du projet</h2>
+  <p class="mb-2">Fichier attendu : <code>{{ fichier }}</code></p>
+  <p class="text-secondary mb-0">Vérifie que le dossier <code>dashboard_tlc</code> est placé à côté du dossier <code>ml_data</code>
+    (ou définis la variable d'environnement <code>TLC_DATA_ROOT</code>), puis recharge la page.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Données brutes{% endblock %}
+{% block fil %}Comprendre les données{% endblock %}
+{% block h1 %}Les données brutes de la TLC{% endblock %}
+{% block contenu %}
+<div class="lecture mb-3">
+  <p><strong>D'où viennent les données ?</strong> La Taxi &amp; Limousine Commission de New York publie chaque mois un fichier par
+    catégorie de véhicule. J'en utilise quatre :</p>
+  <p class="mb-1"><strong>Yellow</strong> (taxis jaunes, hélés dans la rue, surtout Manhattan) ·
+    <strong>Green</strong> (taxis verts, hors Manhattan) ·
+    <strong>FHV</strong> (VTC traditionnels, sur réservation) ·
+    <strong>HVFHV</strong> (grandes plateformes : Uber, Lyft…).</p>
+  <p>Chaque fichier suit le même chemin : <em>brut → renommé → nettoyé → agrégé par zone et par heure</em>, puis les quatre sont
+    réunis dans le dataset supervisé.</p>
+</div>
+
+<ul class="nav nav-pills mb-3" role="tablist">
+  {% for f in fichiers %}
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if forloop.first %}active{% endif %} text-uppercase" data-bs-toggle="pill"
+            data-bs-target="#cat-{{ f.categorie }}" type="button">{{ f.categorie }}</button>
+  </li>
+  {% endfor %}
+</ul>
+
+<div class="tab-content">
+  {% for f in fichiers %}
+  <div class="tab-pane fade {% if forloop.first %}show active{% endif %}" id="cat-{{ f.categorie }}">
+    <div class="row g-3">
+      <div class="col-lg-4">
+        <div class="carte">
+          <h2>Étapes de traitement</h2>
+          <p class="sous">Fichiers trouvés dans le dossier du projet</p>
+          {% if f.etapes %}
+            <ol class="mb-0">
+              {% for e in f.etapes %}
+                <li class="mb-2"><strong>{{ e.etape }}</strong><br>
+                  <code>{{ e.dossier }}/{{ e.fichier }}</code> · {{ e.taille }} Mo</li>
+              {% endfor %}
+            </ol>
+          {% else %}
+            <p class="text-secondary mb-0">Aucun fichier trouvé pour cette catégorie.</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-lg-8">
+        <div class="carte">
+          <h2>Structure du fichier {{ f.source|default:"—" }}</h2>
+          <p class="sous">Colonnes, type et taux de valeurs manquantes (sur un échantillon de 300 lignes)</p>
+          {% if f.apercu and not f.apercu.erreur %}
+            <div class="table-scroll">
+              <table class="table table-sm table-fine mb-0">
+                <thead><tr><th>Colonne</th><th>Type</th><th>Manquants</th><th>Exemple</th></tr></thead>
+                <tbody>
+                  {% for c in f.apercu.colonnes %}
+                  <tr><td><code>{{ c.nom }}</code></td><td>{{ c.type }}</td>
+                    <td>{% if c.manquants > 0 %}<span class="text-danger">{{ c.manquants }} %</span>{% else %}0 %{% endif %}</td>
+                    <td class="text-secondary">{{ c.exemple }}</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="text-secondary mb-0">Aperçu indisponible.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% if f.apercu and not f.apercu.erreur %}
+      <div class="col-12">
+        <div class="carte">
+          <h2>Premières lignes</h2>
+          <div class="table-responsive">
+            <table class="table table-sm table-striped table-fine mb-0">
+              <thead><tr>{% for h in f.apercu.entetes %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+              <tbody>{% for l in f.apercu.lignes %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

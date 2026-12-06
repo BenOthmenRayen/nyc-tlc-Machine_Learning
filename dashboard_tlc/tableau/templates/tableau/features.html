@@ -1,0 +1,70 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Feature engineering{% endblock %}
+{% block fil %}Comprendre les données{% endblock %}
+{% block h1 %}Feature engineering : le dataset supervisé{% endblock %}
+{% block contenu %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="lecture h-100">
+      <p><strong>Une ligne = une zone pendant une heure.</strong> Pour chaque zone et chaque heure, j'ai compté les courses des taxis
+        et des VTC, puis calculé la cible <code>part_taxi = courses taxi / n_total</code>.</p>
+      <p>J'ai construit quatre familles de variables : le <strong>temps</strong> (heure, jour, mois, jour férié, période du péage CBD),
+        la <strong>zone</strong> (arrondissement, zone CBD, segment issu de mon clustering), l'<strong>historique</strong>
+        (part de la veille, de la semaine précédente et moyenne sur 7 jours) et le <strong>volume</strong>.</p>
+      <p class="mb-0">Les lags manquants (créneau sans course la veille) sont remplacés par <code>lag_7j</code>. Le découpage est
+        temporel : <strong>test = mars 2025</strong>, apprentissage = les mois précédents.</p>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="carte">
+      <h2>Valeurs d'une colonne</h2>
+      <select id="choix" class="form-select form-select-sm mb-2">
+        {% for v in variables %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+      </select>
+      <div class="graph"><canvas id="g-col"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="carte mb-3">
+  <h2>Dictionnaire des colonnes</h2>
+  <p class="sous">Rôle, description et statistiques de chaque colonne de <code>ml_data/dataset_supervise.csv</code></p>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover table-fine mb-0">
+      <thead><tr><th>Colonne</th><th>Famille</th><th>Description</th><th>Type</th><th>Valeurs uniques</th><th>Manquants</th><th>Min</th><th>Max</th><th>Moyenne</th></tr></thead>
+      <tbody>
+        {% for c in colonnes %}
+        <tr>
+          <td><code>{{ c.nom }}</code></td>
+          <td><span class="badge text-bg-{% if c.famille == 'Cible' %}warning{% elif c.famille == 'Historique' %}primary{% elif c.famille == 'Zone' %}success{% elif c.famille == 'Volume' %}danger{% else %}secondary{% endif %} badge-famille">{{ c.famille }}</span></td>
+          <td>{{ c.description }}</td><td>{{ c.type }}</td><td class="chiffre">{{ c.uniques }}</td>
+          <td class="chiffre">{{ c.manquants }} %</td><td class="chiffre">{{ c.min }}</td><td class="chiffre">{{ c.max }}</td><td class="chiffre">{{ c.moyenne }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="carte">
+  <h2>Aperçu du dataset</h2>
+  <p class="sous">Premières lignes, telles qu'utilisées par les modèles</p>
+  <div class="table-responsive">
+    <table class="table table-sm table-striped table-fine mb-0">
+      <thead><tr>{% for h in apercu.entetes %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in apercu.lignes %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function charger() {
+    const v = document.getElementById("choix").value;
+    const r = await (await fetch(`{% url 'api_univariee' %}?variable=${v}`)).json();
+    barres("g-col", r.etiquettes, [{ nom: v, valeurs: r.valeurs, couleur: "#8e4ec6" }]);
+  }
+  document.getElementById("choix").addEventListener("change", charger);
+  charger();
+</script>
+{% endblock %}

@@ -1,0 +1,76 @@
+:root {
+  --fond: #f4f6fb;
+  --carte: #ffffff;
+  --texte: #1d2433;
+  --discret: #6b7489;
+  --bord: #e4e8f0;
+  --sidebar: #141a2b;
+  --sidebar-texte: #aab3c8;
+  --accent: #f5b301;      /* jaune taxi */
+  --accent-2: #3b6cf6;
+}
+* { box-sizing: border-box; }
+body { background: var(--fond); color: var(--texte); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 0.93rem; }
+.app { display: flex; min-height: 100vh; }
+
+/* ---------- barre latérale ---------- */
+.sidebar { width: 265px; flex-shrink: 0; background: var(--sidebar); color: var(--sidebar-texte); display: flex; flex-direction: column;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; z-index: 20; }
+.marque { display: flex; gap: .75rem; align-items: center; padding: 1.25rem 1.25rem 1rem; color: #fff; border-bottom: 1px solid #232b40; }
+.marque i { font-size: 1.8rem; color: var(--accent); }
+.marque small { display: block; color: var(--sidebar-texte); font-size: .75rem; }
+.sidebar nav { padding: .5rem .75rem; flex: 1; }
+.section { text-transform: uppercase; font-size: .68rem; letter-spacing: .08em; color: #66708a; margin: 1rem .5rem .35rem; }
+.lien { display: flex; gap: .65rem; align-items: center; padding: .5rem .7rem; border-radius: .5rem; color: var(--sidebar-texte);
+  text-decoration: none; margin-bottom: 2px; transition: background .15s; }
+.lien:hover { background: #1f2740; color: #fff; }
+.lien.actif { background: var(--accent); color: #141a2b; font-weight: 600; }
+.deconnexion { padding: 1rem; border-top: 1px solid #232b40; }
+.deconnexion button { width: 100%; background: transparent; border: 1px solid #343d57; color: var(--sidebar-texte); border-radius: .5rem; padding: .45rem; }
+.deconnexion button:hover { color: #fff; border-color: #fff; }
+
+/* ---------- contenu ---------- */
+.contenu { flex: 1; min-width: 0; }
+.entete { display: flex; gap: 1rem; align-items: center; padding: 1.25rem 2rem; background: var(--carte); border-bottom: 1px solid var(--bord); }
+.entete h1 { font-size: 1.35rem; margin: 0; font-weight: 700; }
+.fil { font-size: .75rem; color: var(--discret); text-transform: uppercase; letter-spacing: .06em; }
+.page { padding: 1.5rem 2rem 3rem; }
+
+.carte { background: var(--carte); border: 1px solid var(--bord); border-radius: .9rem; padding: 1.2rem 1.3rem; height: 100%; }
+.carte h2 { font-size: 1rem; font-weight: 700; margin-bottom: .2rem; }
+.carte .sous { color: var(--discret); font-size: .82rem; margin-bottom: .9rem; }
+.kpi { background: var(--carte); border: 1px solid var(--bord); border-radius: .9rem; padding: 1rem 1.2rem; height: 100%; }
+.kpi .valeur { font-size: 1.6rem; font-weight: 700; }
+.kpi .libelle { color: var(--discret); font-size: .8rem; }
+.kpi i { font-size: 1.3rem; color: var(--accent-2); }
+.kpi.accent { background: var(--sidebar); color: #fff; border: none; }
+.kpi.accent .libelle { color: var(--sidebar-texte); }
+.kpi.accent i { color: var(--accent); }
+
+.lecture { background: #fff8e1; border-left: 4px solid var(--accent); border-radius: .5rem; padding: .8rem 1rem; font-size: .88rem; }
+.lecture p:last-child { margin-bottom: 0; }
+.graph { position: relative; height: 300px; }
+.graph.haut { height: 380px; }
+.table-fine { font-size: .82rem; }
+.table-fine th { background: #f1f3f8; font-weight: 600; white-space: nowrap; }
+.table-scroll { max-height: 420px; overflow: auto; }
+.badge-famille { font-size: .72rem; }
+.etape { counter-increment: etape; }
+.chiffre { font-variant-numeric: tabular-nums; }
+
+/* matrice de confusion */
+.confusion td { text-align: center; padding: .9rem; font-weight: 600; }
+.confusion .bon { background: #e3f4e8; }
+.confusion .faux { background: #fde7e7; }
+
+/* page de connexion */
+.connexion-page { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 20% 20%, #23305a, var(--sidebar)); }
+.connexion-carte { width: 380px; background: #fff; border-radius: 1rem; padding: 2.2rem; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.connexion-carte .logo { font-size: 2.4rem; color: var(--accent); }
+
+@media (max-width: 991px) {
+  .sidebar { position: fixed; left: -280px; transition: left .2s; }
+  .sidebar.ouvert { left: 0; }
+  .page, .entete { padding-left: 1rem; padding-right: 1rem; }
+}

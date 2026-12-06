@@ -1,0 +1,61 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Analyse univariée{% endblock %}
+{% block fil %}Comprendre les données{% endblock %}
+{% block h1 %}Analyse univariée : chaque variable seule{% endblock %}
+{% block contenu %}
+<div class="row g-3">
+  <div class="col-lg-3">
+    <div class="carte">
+      <h2>Variable</h2>
+      <p class="sous">Choisis une variable du dataset supervisé</p>
+      <select id="choix" class="form-select mb-3">
+        <optgroup label="Numériques">
+          {% for v in numeriques %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+        </optgroup>
+        <optgroup label="Discrètes / catégorielles">
+          {% for v in discretes %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+        </optgroup>
+      </select>
+      <table class="table table-sm table-fine mb-0" id="stats"><tbody></tbody></table>
+    </div>
+  </div>
+  <div class="col-lg-9">
+    <div class="carte">
+      <h2 id="titre">Distribution</h2>
+      <p class="sous" id="sous"></p>
+      <div class="graph haut"><canvas id="g-uni"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12">
+    <div class="lecture" id="lecture"></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const LECTURES = {
+    part_taxi: "La cible est très étalée, avec un pic à 0 et un autre vers 0,9 : des zones « tout VTC » et des zones « tout taxi ». Le pic à 0 vient en grande partie des lignes à très faible volume (0 taxi sur quelques courses).",
+    n_total: "Le volume est très asymétrique (échelle logarithmique) : la moitié des lignes a moins de 17 courses, alors que certaines en ont plus de 1 000. Ces petits volumes rendent la part des taxis très instable : c'est la cause principale de l'erreur des modèles.",
+    lag_7j: "La part de la semaine précédente a la même forme que la cible : c'est pour cela qu'elle sert de référence naïve.",
+    lag_1j: "La part de la veille, même forme que la cible : une information d'historique très prédictive.",
+    moy_7j: "La moyenne sur 7 jours est plus lisse que les lags : elle résume le niveau habituel de la zone, et c'est la variable la plus importante des modèles.",
+    heure: "Le nombre de lignes chute la nuit : il y a moins de créneaux avec au moins 5 courses entre 2 h et 5 h.",
+    segment_zone: "Répartition des lignes entre mes 5 segments de zones.",
+    arrondissement: "Manhattan concentre une grande partie des lignes, car c'est là que le trafic est le plus dense.",
+    tranche_horaire: "Les mêmes tranches que la dimension DIM_HEURE de l'entrepôt.",
+  };
+  async function charger() {
+    const v = document.getElementById("choix").value;
+    const r = await (await fetch(`{% url 'api_univariee' %}?variable=${v}`)).json();
+    document.getElementById("titre").textContent = `Distribution de ${v}`;
+    document.getElementById("sous").textContent = r.type === "numerique"
+      ? (r.echelle_log ? "Histogramme (axe en échelle logarithmique : nombre de courses)" : "Histogramme en 30 classes")
+      : "Nombre de lignes par modalité";
+    barres("g-uni", r.etiquettes, [{ nom: v, valeurs: r.valeurs }], { titreY: "nombre de lignes" });
+    document.querySelector("#stats tbody").innerHTML = r.stats.map(s => `<tr><th>${s[0]}</th><td class="text-end">${s[1]}</td></tr>`).join("");
+    document.getElementById("lecture").innerHTML = `<strong>Lecture :</strong> ${LECTURES[v] || "Distribution de la variable sur l'ensemble du dataset."}`;
+  }
+  document.getElementById("choix").addEventListener("change", charger);
+  charger();
+</script>
+{% endblock %}

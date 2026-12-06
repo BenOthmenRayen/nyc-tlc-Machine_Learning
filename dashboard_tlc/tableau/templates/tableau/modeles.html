@@ -1,0 +1,62 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Comparaison des modèles{% endblock %}
+{% block fil %}Supervisé{% endblock %}
+{% block h1 %}Comparaison des 4 modèles supervisés{% endblock %}
+{% block contenu %}
+<div class="lecture mb-3">
+  <p><strong>Problème :</strong> prédire la part des courses faites par les taxis pour une zone, un jour et une heure (régression,
+    cible entre 0 et 1). Tous les modèles sont évalués sur le même test (mars 2025, 106 511 lignes) et comparés à une
+    <strong>référence naïve</strong> : reprendre la valeur de la semaine précédente.</p>
+  <p class="mb-0"><strong>Métriques :</strong> la <strong>MAE</strong> est l'erreur moyenne en points de pourcentage (plus petite = meilleur) ;
+    la <strong>RMSE</strong> pénalise davantage les grosses erreurs ; le <strong>R²</strong> est la part de variance expliquée (plus proche de 1 = meilleur).</p>
+</div>
+
+<div class="row g-3 mb-3">
+  {% for m in fiches %}
+  <div class="col-md-6 col-xl-3">
+    <a href="{% url m.url %}" class="text-decoration-none text-reset">
+      <div class="kpi {% if forloop.last %}accent{% endif %}">
+        <i class="bi {{ m.icone }}"></i>
+        <div class="libelle fw-semibold mt-1">{{ m.nom }}</div>
+        <div class="valeur">{{ m.avec.MAE }}</div>
+        <div class="libelle">MAE (points) · R² {{ m.avec.R2 }} · voir le détail →</div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="carte"><h2>MAE et RMSE sur le test</h2><p class="sous">Versions AVEC segment</p>
+    <div class="graph"><canvas id="g-err"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="carte"><h2>MAE par segment de zones</h2><p class="sous">Les segments mixtes restent les plus difficiles pour tous les modèles</p>
+    <div class="graph"><canvas id="g-seg"></canvas></div></div></div>
+</div>
+
+<div class="carte mb-3">
+  <h2>Tableau de synthèse</h2>
+  <div class="table-responsive">
+    <table class="table table-sm table-fine mb-0">
+      <thead><tr><th>Modèle</th><th>MAE</th><th>RMSE</th><th>R²</th><th>Précision ±10 pts (%)</th><th>Secteur dominant (%)</th><th>Temps</th></tr></thead>
+      <tbody>{% for l in lignes %}<tr class="{% if forloop.last %}table-warning fw-semibold{% endif %}">{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+
+<div class="lecture">
+  <p><strong>Ce qu'il faut retenir :</strong> XGBoost est le meilleur modèle (MAE de 8,74, R² de 0,862), mais l'écart entre les quatre
+    modèles est faible : ils plafonnent tous entre 8,7 et 9,1 points et se trompent aux mêmes endroits (nuit, segments mixtes, parts nulles).</p>
+  <p class="mb-0">Le segment n'apporte presque rien (au plus 0,21 point pour le SVR) car l'historique de la zone contient déjà cette
+    information. La page <a href="{% url 'analyse_avancee' %}">Analyse avancée</a> montre pourquoi ce plafond vient des données et non des modèles.</p>
+</div>
+{{ graph|json_script:"d-graph" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  const g = donnees("d-graph");
+  barres("g-err", g.noms, [{ nom: "MAE", valeurs: g.mae }, { nom: "RMSE", valeurs: g.rmse, couleur: "#f5b301" }], { titreY: "points" });
+  const series = [{ nom: "Référence naïve", valeurs: g.seg_naive, couleur: GRIS }]
+    .concat(Object.entries(g.seg).map(([nom, v], i) => ({ nom, valeurs: v, couleur: COULEURS[i] })));
+  barres("g-seg", g.segments, series, { titreY: "MAE (points)" });
+</script>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Analyse avancée{% endblock %}
+{% block fil %}Supervisé{% endblock %}
+{% block h1 %}Analyse avancée : pourquoi les modèles plafonnent, et comment je l'ai corrigé{% endblock %}
+{% block contenu %}
+<div class="lecture mb-3">
+  <p><strong>Constat :</strong> quatre modèles très différents obtiennent tous une MAE entre 8,7 et 9,1 points et se trompent aux mêmes
+    endroits. Si la cause était le modèle, l'un d'eux aurait fait nettement mieux. J'ai donc testé l'hypothèse que la limite vient des données.</p>
+  <p class="mb-0"><strong>Idée clé :</strong> <code>part_taxi = taxis / n_total</code>. Avec 5 courses, la part ne peut valoir que
+    0 ; 0,2 ; 0,4… et dépend en grande partie du hasard. Ce hasard fixe un <strong>plancher d'erreur</strong> qu'aucun modèle ne peut franchir.</p>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="kpi accent"><div class="libelle">Erreur due au seul hasard</div>
+    <div class="valeur">{{ a.part_hasard }} %</div><div class="libelle">plancher {{ a.plancher_global }} pour une MAE XGBoost de {{ a.mae_xgb }}</div></div></div>
+  <div class="col-md-4"><div class="kpi"><div class="libelle">Corrélation MAE / plancher par heure</div>
+    <div class="valeur">{{ a.corr_heure_plancher }}</div><div class="libelle">l'erreur de la nuit suit exactement le hasard</div></div></div>
+  <div class="col-md-4"><div class="kpi"><div class="libelle">Après correction (tranche horaire)</div>
+    <div class="valeur">{{ a.tranche.heure.modele }} → {{ a.tranche.tranche.modele }}</div><div class="libelle">MAE en points (−32 %), R² {{ a.tranche.tranche.r2 }}</div></div></div>
+</div>
+
+<h5 class="fw-bold mt-4 mb-2">1. Preuve principale : l'erreur suit le plancher du hasard</h5>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><div class="carte"><h2>MAE selon le nombre de courses de la ligne</h2>
+    <p class="sous">Ligne pointillée : erreur d'un modèle parfait, due uniquement au hasard binomial</p>
+    <div class="graph haut"><canvas id="g-volume"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="lecture h-100">
+    <p>Toutes les courbes descendent avec le volume, de 12,8 points sous 10 courses à 2,2 points au-delà de 100, et restent
+      <strong>1 à 2 points au-dessus du plancher</strong>.</p>
+    <p>29 % des lignes de 5 à 9 courses ont une part réelle de exactement 0 ou 1, contre 0,06 % au-delà de 100 courses : ces valeurs
+      extrêmes sont des artefacts des petits volumes.</p>
+    <p class="mb-0">Même un modèle parfait ferait <strong>{{ a.plancher_global }} points</strong> : il ne restait que 1,33 point réellement améliorable.</p>
+  </div></div>
+</div>
+
+<h5 class="fw-bold mt-4 mb-2">2. La nuit et les segments mixtes</h5>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="carte"><h2>Décomposition de l'erreur XGBoost par segment</h2>
+    <p class="sous">Gris : part due au hasard · bleu : part réellement améliorable</p>
+    <div class="graph"><canvas id="g-seg"></canvas></div></div></div>
+  <div class="col-lg-5"><div class="lecture h-100">
+    <p>Les segments mixtes cumulent deux difficultés : une part proche de 0,5, où la variance d'une proportion p(1 − p) est
+      maximale, et un faible volume (10 à 17 courses par ligne).</p>
+    <p class="mb-0">Par heure, la corrélation entre l'erreur et le plancher est de <strong>{{ a.corr_heure_plancher }}</strong> :
+      le pic d'erreur de 3 h à 5 h correspond au creux du nombre de courses, pas à un défaut du modèle.</p>
+  </div></div>
+</div>
+
+<h5 class="fw-bold mt-4 mb-2">3. Autres hypothèses testées</h5>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="carte"><h2>Effet du péage CBD : part des taxis par mois</h2>
+    <p class="sous">Pondérée par le volume (%)</p>
+    <div class="graph"><canvas id="g-mois"></canvas></div>
+    <p class="small text-secondary mt-2 mb-0">Le mois de test est environ 2 points plus « taxi » : un décalage réel mais faible face à une MAE de 8,7.</p></div></div>
+  <div class="col-lg-6"><div class="carte"><h2>Pourquoi le segment apporte peu</h2>
+    <p class="sous">Variance de la part des taxis expliquée (R²)</p>
+    <table class="table table-sm table-fine mb-2"><tbody>
+      {% for l in a.r2_groupes %}<tr><th>{{ l.0 }}</th><td>{{ l.1 }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="small text-secondary mb-0">Le segment est une très bonne variable (81 %), mais <code>moy_7j</code> porte déjà le niveau habituel de
+      chaque zone (60 % de l'importance dans XGBoost) : le segment devient redondant.</p></div></div>
+</div>
+
+<h5 class="fw-bold mt-4 mb-2">4. Corrections testées sur le modèle</h5>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="carte"><h2>Résultats des corrections</h2>
+    <p class="sous">MAE pondérée = erreur par course (chaque course compte autant)</p>
+    <div class="table-responsive"><table class="table table-sm table-fine mb-0">
+      <thead><tr><th>Variante</th><th>MAE</th><th>RMSE</th><th>R²</th><th>MAE pondérée</th><th>MAE (≥ 10 courses)</th></tr></thead>
+      <tbody>{% for l in a.corrections %}<tr class="{% if forloop.first %}table-warning fw-semibold{% endif %}">{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small text-secondary mt-2 mb-0">C1 : pondération par le volume · C2 : objectif binomial · C3 : + volumes passés · C4 : cible lissée (écartée, elle ajoute un biais).</p></div></div>
+  <div class="col-lg-5"><div class="carte"><h2>Modèle interprétable : régression logistique</h2>
+    <p class="sous">Odds ratio : facteur sur les chances qu'une course soit un taxi (&gt; 1 augmente, &lt; 1 diminue)</p>
+    <div class="graph"><canvas id="g-odds"></canvas></div></div></div>
+</div>
+
+<div class="carte mb-3">
+  <h2>Règles lisibles : arbre de profondeur 3</h2>
+  <p class="sous">Les 7 découpages portent tous sur <code>moy_7j</code> : 8 règles simples donnent déjà un R² de 0,832</p>
+  <div class="row g-2">
+    {% for r in a.regles_arbre %}
+    <div class="col-6 col-md-3"><div class="border rounded p-2 small"><code>{{ r.0 }}</code><br>part taxi prédite : <strong>{{ r.1 }}</strong></div></div>
+    {% endfor %}
+  </div>
+</div>
+
+<h5 class="fw-bold mt-4 mb-2">5. Correction à la source : agrégation par tranche horaire</h5>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="carte"><h2>Zone × heure contre zone × tranche horaire</h2>
+    <p class="sous">Nuit, Pointe du matin, Journée, Pointe du soir, Soirée (tranches de DIM_HEURE)</p>
+    <div class="graph"><canvas id="g-tranche"></canvas></div></div></div>
+  <div class="col-lg-5"><div class="lecture h-100">
+    <p>En regroupant les heures par tranche horaire, le volume médian passe de <strong>{{ a.tranche.heure.volume }} à
+      {{ a.tranche.tranche.volume }} courses</strong> par ligne, et les lignes de moins de 20 courses de {{ a.tranche.heure.moins20 }} % à {{ a.tranche.tranche.moins20 }} %.</p>
+    <p>Le plancher du hasard tombe de {{ a.tranche.heure.plancher }} à {{ a.tranche.tranche.plancher }} points, et la MAE de
+      {{ a.tranche.heure.modele }} à <strong>{{ a.tranche.tranche.modele }}</strong>, avec un R² de <strong>{{ a.tranche.tranche.r2 }}</strong>
+      et 2,38 points d'erreur par course.</p>
+    <p class="mb-0">C'est la preuve que la cause était dans les données : le même modèle, sur une cible moins bruitée, fait beaucoup mieux.</p>
+  </div></div>
+</div>
+{{ graph|json_script:"d-graph" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  const g = donnees("d-graph"), v = g.volume;
+  courbes("g-volume", v.classes, [
+    { nom: "Référence naïve", valeurs: v.naive, couleur: GRIS },
+    { nom: "KNN", valeurs: v.knn }, { nom: "Arbre", valeurs: v.arbre }, { nom: "SVR", valeurs: v.svr },
+    { nom: "XGBoost", valeurs: v.xgboost, couleur: "#e5484d" },
+    { nom: "Plancher (modèle parfait)", valeurs: v.plancher, couleur: "#111", pointille: true },
+  ], { titreX: "nombre de courses de la ligne", titreY: "MAE (points)", zero: true });
+
+  graphique("g-seg", {
+    type: "bar",
+    data: { labels: g.segments.map(s => s[0]), datasets: [
+      { label: "Plancher (hasard)", data: g.segments.map(s => s[5]), backgroundColor: GRIS },
+      { label: "Erreur au-dessus du plancher", data: g.segments.map(s => s[6]), backgroundColor: "#3b6cf6" }] },
+    options: { scales: { x: { stacked: true }, y: { stacked: true, title: { display: true, text: "MAE (points)" } } } },
+  });
+
+  courbes("g-mois", g.mois.x, [{ nom: "Part des taxis (%)", valeurs: g.mois.y }]);
+
+  graphique("g-odds", {
+    type: "bar",
+    data: { labels: g.odds.map(o => o[0]), datasets: [{ label: "odds ratio", data: g.odds.map(o => o[1]),
+      backgroundColor: g.odds.map(o => o[1] >= 1 ? "#22a06b" : "#e5484d") }] },
+    options: { indexAxis: "y", plugins: { legend: { display: false } },
+               scales: { x: { type: "logarithmic", title: { display: true, text: "odds ratio (échelle log)" } } } },
+  });
+
+  const t = g.tranche;
+  barres("g-tranche", ["Référence naïve", "Meilleur modèle", "Plancher (hasard)"], [
+    { nom: "zone × heure", valeurs: [t.heure.naive, t.heure.modele, t.heure.plancher], couleur: GRIS },
+    { nom: "zone × tranche horaire", valeurs: [t.tranche.naive, t.tranche.modele, t.tranche.plancher], couleur: "#f5b301" },
+  ], { titreY: "MAE (points)" });
+</script>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "tableau/base.html" %}
+{% block titre %}{{ m.nom }}{% endblock %}
+{% block fil %}Supervisé · modèle{% endblock %}
+{% block h1 %}<i class="bi {{ m.icone }}"></i> {{ m.nom }}{% endblock %}
+{% block contenu %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="carte">
+      <h2>Principe</h2>
+      <p class="mb-0">{{ m.principe }}</p>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="carte">
+      <h2>Paramètres retenus</h2>
+      <table class="table table-sm table-fine mb-0"><tbody>
+        {% for p in m.parametres %}<tr><th>{{ p.0 }}</th><td>{{ p.1 }}</td></tr>{% endfor %}
+        <tr><th>MAE de validation</th><td>{{ m.mae_validation }}</td></tr>
+        <tr><th>Temps</th><td>{{ m.temps }}</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="kpi accent"><div class="libelle">MAE test (AVEC segment)</div><div class="valeur">{{ m.avec.MAE }}</div><div class="libelle">points de pourcentage</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi"><div class="libelle">R²</div><div class="valeur">{{ m.avec.R2 }}</div><div class="libelle">variance expliquée</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi"><div class="libelle">Gain sur la référence</div><div class="valeur">{{ gain }}</div><div class="libelle">points de MAE en moins</div></div></div>
+  <div class="col-6 col-xl-3"><div class="kpi"><div class="libelle">Apport du segment</div><div class="valeur">{{ apport }}</div><div class="libelle">points (SANS − AVEC)</div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Réglage des hyperparamètres</h2>
+      <p class="sous">Recherche par grille, validation croisée (MAE en points)</p>
+      {% if graph.courbe %}<div class="graph mb-3"><canvas id="g-courbe"></canvas></div>{% endif %}
+      <div class="table-scroll" style="max-height:260px">
+        <table class="table table-sm table-fine mb-0">
+          <thead><tr>{% for c in m.grille_colonnes %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for l in m.grille %}<tr class="{% if forloop.first %}table-warning fw-semibold{% endif %}">{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Résultats sur le test (mars 2025)</h2>
+      <div class="graph mb-3"><canvas id="g-test"></canvas></div>
+      <table class="table table-sm table-fine mb-2">
+        <thead><tr><th>Modèle</th><th>MAE</th><th>RMSE</th><th>R²</th></tr></thead>
+        <tbody>{% for l in metriques %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}
+          <tr class="text-secondary"><td>Apprentissage (contrôle)</td><td>{{ m.apprentissage.MAE }}</td><td>{{ m.apprentissage.RMSE }}</td><td>{{ m.apprentissage.R2 }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  {% if graph.precision %}
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Équivalents de l'accuracy</h2>
+      <p class="sous">Part des prédictions à moins de 5, 10 et 15 points de la réalité</p>
+      <div class="graph"><canvas id="g-prec"></canvas></div>
+    </div>
+  </div>
+  {% endif %}
+  {% if confusion %}
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Secteur dominant : matrice de confusion</h2>
+      <p class="sous">Taxi majoritaire (part &gt; 50 %) ou VTC majoritaire</p>
+      <table class="table table-bordered confusion mb-2">
+        <thead><tr><th></th><th class="text-center">Prédit VTC</th><th class="text-center">Prédit taxi</th></tr></thead>
+        <tbody>
+          <tr><th>Réel VTC</th><td class="bon">{{ confusion.vv }}</td><td class="faux">{{ confusion.vt }}</td></tr>
+          <tr><th>Réel taxi</th><td class="faux">{{ confusion.tv }}</td><td class="bon">{{ confusion.tt }}</td></tr>
+        </tbody>
+      </table>
+      <p class="small mb-0">Je reconnais <strong>{{ confusion.rappel_vtc }} %</strong> des situations VTC majoritaire et
+        <strong>{{ confusion.rappel_taxi }} %</strong> des situations taxi majoritaire : le modèle sous-estime les parts élevées.</p>
+    </div>
+  </div>
+  {% endif %}
+  {% if graph.seg_mae %}
+  <div class="col-12">
+    <div class="carte">
+      <h2>Erreur par segment de zones</h2>
+      <div class="graph"><canvas id="g-seg"></canvas></div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="lecture">
+  <p class="fw-semibold">Interprétation</p>
+  {% for t in m.interpretation %}<p>{{ t }}</p>{% endfor %}
+</div>
+{{ graph|json_script:"d-graph" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  const g = donnees("d-graph");
+  if (g.courbe) courbes("g-courbe", g.courbe.x, Object.entries(g.courbe.series).map(([nom, v]) => ({ nom, valeurs: v })),
+                        { titreY: "MAE validation" });
+  barres("g-test", g.test.noms, [{ nom: "MAE", valeurs: g.test.mae }, { nom: "RMSE", valeurs: g.test.rmse, couleur: "#f5b301" }],
+         { titreY: "points" });
+  if (g.precision) barres("g-prec", g.precision.noms, [{ nom: "Référence naïve", valeurs: g.precision.naive, couleur: GRIS },
+                                                      { nom: "Modèle", valeurs: g.precision.modele }], { titreY: "% des prédictions" });
+  if (g.seg_mae) barres("g-seg", g.segments, [{ nom: "Référence naïve", valeurs: g.seg_naive, couleur: GRIS },
+                                              { nom: "Modèle", valeurs: g.seg_mae }], { titreY: "MAE (points)" });
+</script>
+{% endblock %}

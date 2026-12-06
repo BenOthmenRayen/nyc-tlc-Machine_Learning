@@ -1,0 +1,89 @@
+{% extends "tableau/base.html" %}
+{% block titre %}Analyse bivariée{% endblock %}
+{% block fil %}Comprendre les données{% endblock %}
+{% block h1 %}Analyse bivariée : ce qui fait varier la part des taxis{% endblock %}
+{% block contenu %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="carte">
+      <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+        <div><label class="form-label small mb-1">Variable</label>
+          <select id="variable" class="form-select form-select-sm">
+            {% for v in discretes %}<option value="{{ v }}" {% if v == "heure" %}selected{% endif %}>{{ v }}</option>{% endfor %}
+          </select></div>
+        <div><label class="form-label small mb-1">Mesure</label>
+          <select id="mesure" class="form-select form-select-sm">
+            <option value="part_ponderee">Part des taxis pondérée par le volume</option>
+            <option value="part">Part moyenne des taxis par ligne</option>
+            <option value="volume">Nombre moyen de courses</option>
+          </select></div>
+      </div>
+      <h2 id="titre"></h2>
+      <div class="graph haut"><canvas id="g-bi"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="lecture h-100">
+      <p><strong>Comment lire ?</strong> La part <em>pondérée</em> compte chaque course une fois (le vrai partage du marché). La part
+        <em>moyenne par ligne</em> donne le même poids à une ligne de 5 courses et à une ligne de 500 courses.</p>
+      <p><strong>Heure :</strong> les taxis dominent en journée dans Manhattan, les VTC prennent le dessus la nuit et en périphérie.</p>
+      <p><strong>Segment / arrondissement :</strong> c'est la variable qui sépare le plus : Manhattan et les aéroports sont
+        « taxi », les quartiers résidentiels et la banlieue sont « VTC ».</p>
+      <p class="mb-0"><strong>Volume :</strong> choisis la mesure « nombre moyen de courses » avec l'heure pour voir le creux de la nuit.</p>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Part de la semaine précédente contre part observée</h2>
+      <p class="sous">3 000 lignes tirées au hasard · chaque point = une zone pendant une heure</p>
+      <div class="graph haut"><canvas id="g-nuage"></canvas></div>
+      <p class="small text-secondary mt-2 mb-0">Les points suivent la diagonale : l'historique prédit bien la part. Les colonnes verticales
+        (0 ; 0,25 ; 0,33 ; 0,5…) sont la signature des petits volumes.</p>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="carte">
+      <h2>Matrice de corrélation</h2>
+      <p class="sous">Corrélation linéaire de Pearson entre variables numériques</p>
+      <div class="table-responsive">
+        <table class="table table-sm table-fine text-center mb-0" id="corr">
+          <thead><tr><th></th>{% for c in correlations.colonnes %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for nom, valeurs in correlations.lignes %}
+              <tr><th class="text-start">{{ nom }}</th>
+                {% for v in valeurs %}<td data-v="{{ v|stringformat:'s' }}">{{ v }}</td>{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-secondary mt-2 mb-0">La cible est fortement corrélée à ses historiques (lag_1j, lag_7j, moy_7j) et presque pas
+        aux variables de calendrier : le niveau habituel de la zone explique l'essentiel.</p>
+    </div>
+  </div>
+</div>
+{{ nuage|json_script:"d-nuage" }}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function charger() {
+    const v = document.getElementById("variable").value, m = document.getElementById("mesure").value;
+    const r = await (await fetch(`{% url 'api_bivariee' %}?variable=${v}&mesure=${m}`)).json();
+    document.getElementById("titre").textContent = `${r.titre} selon ${v}`;
+    barres("g-bi", r.etiquettes, [{ nom: r.titre, valeurs: r.valeurs, couleur: m === "volume" ? "#22a06b" : "#3b6cf6" }]);
+  }
+  ["variable", "mesure"].forEach(id => document.getElementById(id).addEventListener("change", charger));
+  charger();
+
+  nuage("g-nuage", { lignes: donnees("d-nuage") }, { titreX: "lag_7j (part une semaine avant)", titreY: "part_taxi observée" });
+
+  document.querySelectorAll("#corr td").forEach(td => {
+    const v = parseFloat(td.dataset.v);
+    const a = Math.min(Math.abs(v), 1);
+    td.style.background = v >= 0 ? `rgba(59,108,246,${a * 0.8})` : `rgba(229,72,77,${a * 0.8})`;
+    if (a > 0.55) td.style.color = "#fff";
+  });
+</script>
+{% endblock %}
